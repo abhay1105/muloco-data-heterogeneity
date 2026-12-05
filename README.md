@@ -5,9 +5,10 @@ Abhay Paidipalli, Ethan Liu, Logan Wall, Prabhnoor Rai (equal contribution). UC 
 **Checkpoints:** [Hugging Face](https://huggingface.co/paidvenk/muloco-data-heterogeneity).
 
 DiLoCo trains a language model on several workers that take many local optimizer steps between synchronizations;
-MuLoCo replaces DiLoCo's inner AdamW with Muon and improves on it, but both were studied only with workers that see
-the same data. We ask whether MuLoCo keeps its advantage when each worker trains mostly on a different text domain,
-and whether DiLoCo's outer Nesterov momentum protects it from client drift.
+MuLoCo replaces DiLoCo's inner AdamW with Muon and improves on it, but MuLoCo was studied only with workers that see
+the same data, and DiLoCo's non-IID experiments used AdamW workers only. We ask how much of MuLoCo's advantage
+survives when each worker trains mostly on a different text domain, and whether DiLoCo's outer Nesterov step protects
+it from client drift.
 
 ## Findings
 
@@ -18,9 +19,9 @@ global data mixture fixed. Three seeds per condition, 42 production runs.
 - **MuLoCo keeps the lower loss at every skew level, but pays a larger heterogeneity penalty.** At full skew its
   penalty is 0.135 ± 0.009 nats vs. DiLoCo's 0.101 ± 0.006 (difference +0.034, same sign on every seed), and its
   lead over DiLoCo shrinks from 0.105 to 0.071 nats. The gap persists (+0.029 ± 0.007) when MuLoCo's embedding,
-  output head and norms use DiLoCo's learning rate.
-- **DiLoCo's outer Nesterov step does not protect Muon.** Compared with plain averaging, it slightly reduces AdamW's penalty and does not reduce Muon's;
-  plain averaging (FedAvg-Muon) and MuLoCo end up tied at full skew.
+  output head, and norms use DiLoCo's learning rate.
+- **DiLoCo's outer Nesterov step does not protect Muon.** Compared with plain averaging, it slightly reduces AdamW's
+  penalty and does not reduce Muon's; plain averaging (FedAvg-Muon) and MuLoCo end up tied at full skew.
 - **Parameter-space drift diagnostics point the wrong way.** MuLoCo's pseudo-gradients look better aligned, yet it
   degrades more. Its workers do specialize more toward their home domain within each round, but only about 1.2× as
   much as DiLoCo's once learning rates are matched, so specialization explains only part of the penalty.
@@ -46,12 +47,14 @@ CHECKPOINTS.sha256   SHA-256 of all 55 checkpoints on Hugging Face
 ```
 
 Run IDs encode the configuration, e.g. `muloco_p1.00_H30_s2` (method, skew p, sync interval H, seed). Tuning runs
-carry a suffix tag (`_lr…`/`_lrm…` for Stage A, `_eo…_mu…` for Stage B, `_innerx…` for Stage C, `_pilot`, and `_adamlr0.00075` for the learning-rate control); the production runs are the untagged ones plus the two
+carry a suffix tag (`_lr…`/`_lrm…` for Stage A, `_eo…_mu…` for Stage B, `_innerx…` for Stage C, and `_pilot`), and the
+post hoc learning-rate control runs carry `_adamlr0.00075`. The production runs are the untagged ones plus the two
 Stage A runs that double as the seed-0 DP baselines (`dp_adamw_s0_lr0.0015`, `dp_muon_s0_lrm0.012`).
 
 ## Reproducing the figures and tables (no GPU needed)
 
-All run logs are in `runs/`, so every figure and table in the paper can be regenerated on a laptop:
+All run logs are in `runs/`, so every figure and table in the paper can be regenerated on a laptop in about two
+minutes:
 
 ```bash
 git clone https://github.com/abhay1105/muloco-data-heterogeneity.git
@@ -76,7 +79,7 @@ model.load_state_dict({k: v.float() for k, v in torch.load("runs/<run_id>/final.
 
 ## Re-running the experiments
 
-Each full-length run takes about 20–30 minutes on one A100-80GB; the whole project (tuning, 42 production runs
+Each full-length run takes about 20–30 minutes on one A100-80GB; the whole project (tuning, 42 production runs,
 and 6 control runs) used about 27 GPU-hours. We ran everything on [Modal](https://modal.com), but `src/train.py` runs on any CUDA GPU.
 
 **1. Data.** Builds the tokenized dataset from pinned Hugging Face revisions. It must report
@@ -107,7 +110,7 @@ Without Modal, run a manifest line directly, e.g.
 | `stageB*.txt` | outer learning rate and momentum sweep (IID, half length) |
 | `stageC*.txt` | inner learning-rate check at the chosen outer setting (IID, half length) |
 | `phase2.txt` | production grid: DiLoCo/MuLoCo × 4 skews and FedAvg-AdamW/-Muon × 2 skews, 3 seeds each, plus seeds 1–2 of the DP baselines (seed 0 comes from Stage A); also split into `phase2_batch1.txt` (seed 0) and `phase2_batch2.txt` (seeds 1–2) |
-| `expA_matched_adamw_lr.txt` | control: MuLoCo with DiLoCo's AdamW learning rate for the embedding, head and norms (IID and full skew, 3 seeds) |
+| `expA_matched_adamw_lr.txt` | post hoc control: MuLoCo with DiLoCo's AdamW learning rate for the embedding, head, and norms (IID and full skew, 3 seeds) |
 
 A run that stops with `non-finite loss` / `diverged` is a valid outcome, not a bug (none of the production runs
 diverged).

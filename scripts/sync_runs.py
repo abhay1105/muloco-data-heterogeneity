@@ -25,18 +25,27 @@ CHECKSUMS = "CHECKPOINTS.sha256"
 ORDER = ("config.json", "metrics.jsonl", "final.pt", "summary.json")  # summary.json last
 
 CARD = f"""---
+license: mit
 tags: [muon, diloco, muloco, federated-learning, non-iid, gpt]
 ---
-# MuLoCo under non-IID data: run logs and checkpoints
+# Muon Workers Drift Further: run logs and checkpoints
 
-Run logs and final checkpoints for the EECS 182 (UC Berkeley) project studying whether MuLoCo (Muon as
-DiLoCo's inner optimizer) keeps its advantage over DiLoCo when workers train on different text domains.
-Code, experiment design and results: https://github.com/abhay1105/muloco-data-heterogeneity
+Run logs and final checkpoints for an EECS 182 (UC Berkeley) project studying how much of MuLoCo's advantage
+(Muon as DiLoCo's inner optimizer) survives when workers train on different text domains.
+Code, paper source, and analysis scripts: https://github.com/abhay1105/muloco-data-heterogeneity
+
+**Findings.** MuLoCo keeps the lower loss at every skew level but pays a larger heterogeneity penalty (0.135 vs. 0.101
+nats at full skew), also when both methods use the same AdamW learning rate; DiLoCo's outer Nesterov step does not
+protect it.
+
+## Contents
+80 runs: 34 tuning runs, 40 production runs (plus two tuning runs that double as seed-0 baselines), and 6 post hoc
+control runs (`*_adamlr0.00075`). Every full-length run (55 in total) has a final checkpoint.
 
 ## Layout
 `runs/<run_id>/` holds, per run:
 - `config.json`: full run configuration
-- `metrics.jsonl`: train loss, per-domain validation loss and diagnostics over training (one JSON object per line)
+- `metrics.jsonl`: train loss, per-domain validation loss, and diagnostics over training (one JSON object per line)
 - `summary.json`: final per-domain evaluation (written last, marks the run as complete)
 - `final.pt`: final (outer) model weights, bf16 state dict, ~51M parameters (absent for short tuning runs)
 
