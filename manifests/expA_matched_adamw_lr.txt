@@ -1,0 +1,8 @@
+# Experiment A (review response): MuLoCo with DiLoCo's AdamW learning rate (7.5e-4) for the AdamW-managed
+# parameters (embedding, output head, norms); Muon rate and outer settings unchanged. IID and full skew, 3 seeds.
+--config configs/frozen.yaml --method muloco --p 0.25 --seed 0 --lr 0.00075 --tag adamlr0.00075
+--config configs/frozen.yaml --method muloco --p 1.0 --seed 0 --lr 0.00075 --tag adamlr0.00075
+--config configs/frozen.yaml --method muloco --p 0.25 --seed 1 --lr 0.00075 --tag adamlr0.00075
+--config configs/frozen.yaml --method muloco --p 1.0 --seed 1 --lr 0.00075 --tag adamlr0.00075
+--config configs/frozen.yaml --method muloco --p 0.25 --seed 2 --lr 0.00075 --tag adamlr0.00075
+--config configs/frozen.yaml --method muloco --p 1.0 --seed 2 --lr 0.00075 --tag adamlr0.00075

@@ -65,4 +65,15 @@ Mean over domains of [other workers' loss on d − home worker's loss on d], las
 | FedAvg-AdamW | 0.0001 ± 0.0012 (n=3) | — | — | 0.0700 ± 0.0016 (n=3) |
 | FedAvg-Muon | 0.0007 ± 0.0011 (n=3) | — | — | 0.1248 ± 0.0042 (n=3) |
 
+## Control: MuLoCo with DiLoCo's AdamW learning rate (7.5e-4 for embedding, head, norms)
+
+| quantity | value |
+|---|---|
+| IID loss | 2.4218 ± 0.0025 (n=3) |
+| full-skew loss | 2.5517 ± 0.0053 (n=3) |
+| penalty L(1) − L(0.25) | 0.1300 ± 0.0028 (n=3) |
+| penalty − DiLoCo's (paired) | 0.0285 ± 0.0066 (n=3) per seed [0.0225, 0.0356, 0.0275] |
+| penalty − original MuLoCo's (paired) | -0.0053 ± 0.0112 (n=3) |
+| home-domain advantage, p=1, 75% of training | 0.083 ± 0.001 (n=3) |
+
 Runs loaded: 42. Diverged: none.

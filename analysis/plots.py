@@ -297,38 +297,27 @@ def rescue(runs, inner):
     return pen_f, pen_n, paired(pen_f, pen_n)
 
 
-def fig_e2_bars(runs, out):
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(5.5, 2.1))
+def fig_h2_penalty_specialization(runs, out):
+    """H2 and mechanism side by side: heterogeneity penalty per inner x outer combination (left) and the
+    home-domain advantage of the workers' local models vs h (right)."""
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(5.5, 2.2))
     groups = [("adamw", "fedavg"), ("adamw", "nesterov"), ("muon", "fedavg"), ("muon", "nesterov")]
     name = {("adamw", "fedavg"): "fedavg_adamw", ("adamw", "nesterov"): "diloco",
             ("muon", "fedavg"): "fedavg_muon", ("muon", "nesterov"): "muloco"}
     x = np.arange(len(groups))
-    w = 0.36
-    for k, (p, shade) in enumerate(((0.25, 1), (1.0, 3))):
-        st = [ms(final(runs, name[g], p).values()) for g in groups]
-        for i, g in enumerate(groups):
-            if st[i][2]:
-                a1.bar(x[i] + (k - 0.5) * (w + 0.02), st[i][0], w, yerr=st[i][1], capsize=2,
-                       color=RAMP[g[0]][shade], hatch="///" if g[1] == "fedavg" else None, edgecolor="white", lw=0,
-                       label=f"p={p:g}" if i == 0 else None)
-    a1.set_xticks(x, [f"{'AdamW' if i == 'adamw' else 'Muon'}\n{'FedAvg' if o == 'fedavg' else 'Nesterov'}" for i, o in groups])
-    vals = [b.get_height() for b in a1.patches]
-    if vals:
-        a1.set_ylim(min(vals) - 0.1, max(vals) + 0.08)
-    a1.set_ylabel("final validation loss (nats)")
-    a1.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=INK2, alpha=a) for a in (0.45, 1.0)],
-              labels=["p=0.25 (IID)", "p=1.0"], loc="upper right")
     for i, g in enumerate(groups):
         pen = paired(final(runs, name[g], 1.0), final(runs, name[g], 0.25))
         m, s, n = ms(pen)
         if n:
-            a2.bar(x[i], m, 0.6, yerr=s, capsize=3, color=HUE[g[0]], hatch="///" if g[1] == "fedavg" else None,
+            a1.bar(x[i], m, 0.6, yerr=s, capsize=3, color=HUE[g[0]], hatch="///" if g[1] == "fedavg" else None,
                    edgecolor="white", lw=0)
-    a2.axhline(0, color=AXIS, lw=1)
-    a2.set_xticks(x, [b.get_text() for b in a1.get_xticklabels()])
-    a2.set_ylabel("penalty, p=1 minus IID (nats)")
+    a1.axhline(0, color=AXIS, lw=1)
+    a1.set_xticks(x, [f"{'AdamW' if i == 'adamw' else 'Muon'}\n{'FedAvg' if o == 'fedavg' else 'Nesterov'}"
+                      for i, o in groups])
+    a1.set_ylabel("penalty, p=1 minus IID (nats)")
+    draw_home_advantage(a2, runs)
     fig.subplots_adjust(wspace=0.38)
-    save(fig, out, "fig5_e2_outer_momentum")
+    save(fig, out, "fig5_h2_penalty_specialization")
 
 
 def fig_diag_over_training(runs, out):
@@ -424,8 +413,7 @@ def home_advantage(run, last_only=True):
     return float(a.mean()), a
 
 
-def fig_home_advantage(runs, out):
-    fig, ax = plt.subplots(figsize=(3.0, 2.1))
+def draw_home_advantage(ax, runs):
     hs = np.array([h_of(p) for p in PS])
     for j, method in enumerate(("diloco", "muloco", "fedavg_adamw", "fedavg_muon")):
         inner, outer, label = METHOD[method]
@@ -441,6 +429,11 @@ def fig_home_advantage(runs, out):
     ax.set_xlabel("heterogeneity h")
     ax.set_ylabel("home-domain advantage (nats)")
     ax.legend(loc="upper left")
+
+
+def fig_home_advantage(runs, out):
+    fig, ax = plt.subplots(figsize=(3.0, 2.1))
+    draw_home_advantage(ax, runs)
     save(fig, out, "fig9_home_advantage")
 
 
@@ -449,7 +442,36 @@ def f(m, s, n, nd=4):
     return "—" if not n else f"{m:.{nd}f} ± {s:.{nd}f} (n={n})"
 
 
-def tables(runs, out):
+MATCHED_TAG = "adamlr0.00075"  # review-response control: MuLoCo with DiLoCo's AdamW learning rate
+
+
+def matched_lr_control(runs, runs_dir):
+    """Control run after review (manifests/expA_matched_adamw_lr.txt): MuLoCo with its AdamW-managed parameters
+    (embedding, output head, norms) at DiLoCo's inner learning rate, p in {0.25, 1}, seeds 0-2."""
+    m = {}
+    for p in (0.25, 1.0):
+        for seed in (0, 1, 2):
+            d = os.path.join(runs_dir, f"muloco_p{p:.2f}_H30_s{seed}_{MATCHED_TAG}")
+            if os.path.exists(os.path.join(d, "summary.json")):
+                m[(p, seed)] = Run(d)
+    if not m:
+        return []
+    fin = lambda p: {s: r.final["balanced"] for (pp, s), r in m.items() if pp == p}
+    pen_a = paired(fin(1.0), fin(0.25))
+    pen_d = paired(final(runs, "diloco", 1.0), final(runs, "diloco", 0.25))
+    pen_m = paired(final(runs, "muloco", 1.0), final(runs, "muloco", 0.25))
+    ha = [home_advantage(r)[0] for (pp, _), r in m.items() if pp == 1.0]
+    L = ["", "## Control: MuLoCo with DiLoCo's AdamW learning rate (7.5e-4 for embedding, head, norms)", "",
+         "| quantity | value |", "|---|---|",
+         f"| IID loss | {f(*ms(fin(0.25).values()))} |", f"| full-skew loss | {f(*ms(fin(1.0).values()))} |",
+         f"| penalty L(1) − L(0.25) | {f(*ms(pen_a))} |",
+         f"| penalty − DiLoCo's (paired) | {f(*ms(np.subtract(pen_a, pen_d)))} per seed {np.round(np.subtract(pen_a, pen_d), 4).tolist()} |",
+         f"| penalty − original MuLoCo's (paired) | {f(*ms(np.subtract(pen_a, pen_m)))} |",
+         f"| home-domain advantage, p=1, 75% of training | {f(*ms(ha), nd=3)} |"]
+    return L
+
+
+def tables(runs, out, runs_dir="runs"):
     L = ["# Phase 2 summary (generated by analysis/plots.py)", "",
          "All values: mean ± std over seeds. Loss = final domain-balanced validation loss (nats/token).", ""]
     L += ["## Final loss", "", "| method | " + " | ".join(f"p={p:g}" for p in PS) + " |", "|---|" + "---|" * 4]
@@ -494,6 +516,7 @@ def tables(runs, out):
     for m in ("diloco", "muloco", "fedavg_adamw", "fedavg_muon"):
         L.append(f"| {METHOD[m][2]} | " + " | ".join(
             f(*ms([home_advantage(r)[0] for (mm, pp, _), r in runs.items() if mm == m and pp == p])) for p in PS) + " |")
+    L += matched_lr_control(runs, runs_dir)
     diverged = [f"{k}" for k, r in runs.items() if r.summary.get("diverged")]
     L += ["", f"Runs loaded: {len(runs)}. Diverged: {diverged or 'none'}."]
     with open(os.path.join(out, "summary.md"), "w") as fh:
@@ -511,9 +534,9 @@ def main():
     runs = load(a.runs)
     print(f"{len(runs)} production runs:", ", ".join(f"{m}/{p}/{s}" for m, p, s in sorted(runs, key=str)))
     for fig in (fig_loss_curves, fig_loss_curves_e2, fig_final_vs_h, fig_delta_het, fig_domain_heatmap,
-                fig_e2_bars, fig_diag_over_training, fig_spectral_vs_h, fig_specialization, fig_home_advantage):
+                fig_h2_penalty_specialization, fig_diag_over_training, fig_spectral_vs_h, fig_specialization, fig_home_advantage):
         fig(runs, a.out)
-    tables(runs, a.out)
+    tables(runs, a.out, a.runs)
 
 
 if __name__ == "__main__":

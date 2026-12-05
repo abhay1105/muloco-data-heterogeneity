@@ -17,11 +17,13 @@ global data mixture fixed. Three seeds per condition, 42 production runs.
 
 - **MuLoCo keeps the lower loss at every skew level, but pays a larger heterogeneity penalty.** At full skew its
   penalty is 0.135 ± 0.009 nats vs. DiLoCo's 0.101 ± 0.006 (difference +0.034, same sign on every seed), and its
-  lead over DiLoCo shrinks from 0.105 to 0.071 nats.
-- **Outer Nesterov momentum does not protect Muon.** It slightly reduces AdamW's penalty and does not reduce Muon's;
+  lead over DiLoCo shrinks from 0.105 to 0.071 nats. The gap persists (+0.029 ± 0.007) when MuLoCo's embedding,
+  output head and norms use DiLoCo's learning rate.
+- **DiLoCo's outer Nesterov step does not protect Muon.** Compared with plain averaging, it slightly reduces AdamW's penalty and does not reduce Muon's;
   plain averaging (FedAvg-Muon) and MuLoCo end up tied at full skew.
-- **Parameter-space drift diagnostics point the wrong way; function-space drift does not.** MuLoCo's pseudo-gradients
-  look better aligned, yet its workers specialize about 1.7× more toward their home domain within each round.
+- **Parameter-space drift diagnostics point the wrong way.** MuLoCo's pseudo-gradients look better aligned, yet it
+  degrades more. Its workers do specialize more toward their home domain within each round, but only about 1.2× as
+  much as DiLoCo's once learning rates are matched, so specialization explains only part of the penalty.
 
 <p align="center"><img src="figures/fig3_delta_het.png" width="420" alt="Heterogeneity penalty vs. skew for DiLoCo and MuLoCo"></p>
 
@@ -33,18 +35,18 @@ src/                 training code (model, data, partition, optimizers, diagnost
   prepare_data.py    download + tokenize the four domains (pinned revisions, content hash)
 configs/frozen.yaml  the tuned hyperparameters used by every production run
 manifests/           one line of CLI arguments per run: tuning stages and the production grid
-runs/<run_id>/       logs of all 74 runs: config.json, metrics.jsonl, summary.json
+runs/<run_id>/       logs of all 80 runs: config.json, metrics.jsonl, summary.json
 analysis/plots.py    every figure and table in the paper, from runs/
 figures/             generated figures (PNG + PDF) and summary.md with the result tables
 report/              paper source (main.tex, refs.bib, neurips_2026.sty)
 scripts/             manifest generation and run download/backup
 modal_app.py         launch runs on Modal cloud GPUs (modal_prepare.py builds the data volume)
 tests/               correctness tests (CPU, ~10 s)
-CHECKPOINTS.sha256   SHA-256 of all 49 checkpoints on Hugging Face
+CHECKPOINTS.sha256   SHA-256 of all 55 checkpoints on Hugging Face
 ```
 
 Run IDs encode the configuration, e.g. `muloco_p1.00_H30_s2` (method, skew p, sync interval H, seed). Tuning runs
-carry a suffix tag (`_lr…`/`_lrm…` for Stage A, `_eo…_mu…` for Stage B, `_innerx…` for Stage C, `_pilot`); the production runs are the untagged ones plus the two
+carry a suffix tag (`_lr…`/`_lrm…` for Stage A, `_eo…_mu…` for Stage B, `_innerx…` for Stage C, `_pilot`, and `_adamlr0.00075` for the learning-rate control); the production runs are the untagged ones plus the two
 Stage A runs that double as the seed-0 DP baselines (`dp_adamw_s0_lr0.0015`, `dp_muon_s0_lrm0.012`).
 
 ## Reproducing the figures and tables (no GPU needed)
@@ -74,8 +76,8 @@ model.load_state_dict({k: v.float() for k, v in torch.load("runs/<run_id>/final.
 
 ## Re-running the experiments
 
-Each full-length run takes about 20–30 minutes on one A100-80GB; the whole project (tuning plus 42 production runs)
-used about 24 GPU-hours. We ran everything on [Modal](https://modal.com), but `src/train.py` runs on any CUDA GPU.
+Each full-length run takes about 20–30 minutes on one A100-80GB; the whole project (tuning, 42 production runs
+and 6 control runs) used about 27 GPU-hours. We ran everything on [Modal](https://modal.com), but `src/train.py` runs on any CUDA GPU.
 
 **1. Data.** Builds the tokenized dataset from pinned Hugging Face revisions. It must report
 `data_hash = 33c0c658fbf49a8a`.
@@ -105,6 +107,7 @@ Without Modal, run a manifest line directly, e.g.
 | `stageB*.txt` | outer learning rate and momentum sweep (IID, half length) |
 | `stageC*.txt` | inner learning-rate check at the chosen outer setting (IID, half length) |
 | `phase2.txt` | production grid: DiLoCo/MuLoCo × 4 skews and FedAvg-AdamW/-Muon × 2 skews, 3 seeds each, plus seeds 1–2 of the DP baselines (seed 0 comes from Stage A); also split into `phase2_batch1.txt` (seed 0) and `phase2_batch2.txt` (seeds 1–2) |
+| `expA_matched_adamw_lr.txt` | control: MuLoCo with DiLoCo's AdamW learning rate for the embedding, head and norms (IID and full skew, 3 seeds) |
 
 A run that stops with `non-finite loss` / `diverged` is a valid outcome, not a bug (none of the production runs
 diverged).
