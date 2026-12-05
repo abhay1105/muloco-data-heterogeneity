@@ -118,13 +118,13 @@ Let $\theta^{(r)}$ be the shared (\emph{outer}) parameters at round $r$. Each wo
 \begin{equation}
   \Delta_k = \theta^{(r)} - \theta_k^{(r)}, \qquad \bar\Delta = \frac{1}{K}\sum_{k=1}^K \Delta_k,
 \end{equation}
-and the outer optimizer treats $\bar\Delta$ as a gradient. With Nesterov momentum (PyTorch convention),
+and the outer optimizer treats $\bar\Delta$ as a gradient. With Nesterov momentum~\cite{nesterov1983method,sutskever2013importance} (PyTorch convention),
 \begin{equation}
   m \leftarrow \mu m + \bar\Delta, \qquad \theta^{(r+1)} = \theta^{(r)} - \eta_{\mathrm{out}}\,(\bar\Delta + \mu m).
 \end{equation}
 FedAvg is the special case $\eta_{\mathrm{out}} = 1$, $\mu = 0$, i.e.\ $\theta^{(r+1)} = \frac1K\sum_k \theta_k^{(r)}$. Algorithm~\ref{alg:local} in \cref{app:hparams} gives the full procedure.
 
-We compare six methods, crossing the inner optimizer (AdamW or Muon) with the outer scheme: outer Nesterov momentum (DiLoCo~\cite{douillard2023diloco} and MuLoCo~\cite{therien2025muloco}), plain averaging (FedAvg-AdamW and FedAvg-Muon), and a single data-parallel worker as a reference (DP-AdamW and DP-Muon).
+We compare six methods, crossing the inner optimizer (AdamW~\cite{kingma2015adam,loshchilov2019adamw} or Muon) with the outer scheme: outer Nesterov momentum (DiLoCo~\cite{douillard2023diloco} and MuLoCo~\cite{therien2025muloco}), plain averaging (FedAvg-AdamW and FedAvg-Muon), and a single data-parallel worker as a reference (DP-AdamW and DP-Muon).
 
 Muon is applied to every 2D weight matrix inside the transformer blocks; the tied embedding/output matrix and the normalization gains use AdamW, identically in DP-Muon, MuLoCo, and FedAvg-Muon. For a matrix $W \in \R^{m\times n}$ with gradient $G$, Muon (as implemented in \texttt{torch.optim.Muon}) keeps a momentum buffer $B$ and steps
 \begin{equation}
@@ -258,7 +258,7 @@ MuLoCo still leads in absolute terms (\cref{fig:final_vs_h}): it is ahead at ful
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{fig5_h2_penalty_specialization.pdf}
-  \caption{Left (H2): heterogeneity penalty $L(p{=}1) - L(p{=}0.25)$ for each inner $\times$ outer combination, paired by seed; hatched bars are FedAvg. The Nesterov outer step slightly lowers the penalty for AdamW and slightly raises it for Muon. Right (\cref{sec:mechanism}, post hoc): home-domain advantage of the workers' local models before averaging, at 75\% of training; circles are Nesterov, open squares FedAvg (run at $p \in \{0.25, 1\}$ only). Most of the ${\approx}1.7\times$ gap between optimizers comes from the AdamW-managed parameters' higher learning rate (\cref{sec:mechanism}).}
+  \caption{Left (H2): heterogeneity penalty $L(p{=}1) - L(p{=}0.25)$ for each inner $\times$ outer combination, paired by seed; hatched bars are FedAvg. The Nesterov outer step slightly lowers the penalty for AdamW and slightly raises it for Muon. Right (\cref{sec:mechanism}, post hoc): home-domain advantage of the workers' local models before averaging, at 75\% of training; circles are Nesterov, open squares FedAvg (run at $p \in \{0.25, 1\}$ only). Most of the $\sim1.7\times$ gap between optimizers comes from the AdamW-managed parameters' higher learning rate (\cref{sec:mechanism}).}
   \label{fig:h2}
 \end{figure}
 
@@ -271,7 +271,7 @@ updates, though our experiment does not isolate that mechanism.
 
 We planned to check H1's mechanism by asking whether the drift diagnostics fall more steeply with $h$ for whichever method degrades more. They do not (\cref{tab:diag}, \cref{fig:diag}). From IID to full skew, DiLoCo's norm retention falls from $0.532$ to $0.502$ and its interference gap rises from $0.461$ to $0.522$; MuLoCo's changes are about half as large ($0.514 \to 0.499$; $0.386 \to 0.412$), and its averaged update is better aligned with both the outer momentum and the data-parallel reference step. All of these quantities are small: even at IID, $\rho_F$ is near the orthogonal value $0.5$ and pairwise cosines are near zero late in training (\cref{fig:alignment}), so per-round pseudo-gradients are dominated by noise, and heterogeneity moves them by only a few hundredths.
 
-Function-space drift separates the two inner optimizers as their penalties do, though a control shows this is mostly not due to Muon. The \emph{home-domain advantage} (\cref{app:diagnostics}) measures how much better each worker's local model is on its own domain than the other workers' local models are, at the end of a round and before averaging. At full skew it is $0.071 \pm 0.001$ for DiLoCo and $0.070 \pm 0.002$ for FedAvg-AdamW, but $0.118 \pm 0.001$ for MuLoCo and $0.125 \pm 0.004$ for FedAvg-Muon (\cref{fig:h2}, right; \cref{tab:home}): within the same 30 steps, Muon workers move about $1.7\times$ further toward their home domain. This matches the main split in the heterogeneity penalties (\cref{tab:h2}): Muon-based methods pay more than AdamW-based ones under both outer schemes. It does not order the methods within each pair: FedAvg-Muon specializes slightly more than MuLoCo but has the smaller penalty, and the two AdamW methods are likewise reversed. Both advantages shrink as the learning rate decays (DiLoCo $0.247 \to 0.071$ from 25 to 75\% of training). \Cref{fig:specialization} shows the full specialization matrices for one seed. Most of this gap, however, is not due to Muon. With MuLoCo's AdamW-managed parameters at DiLoCo's learning rate (\cref{sec:h1}), its home-domain advantage at full skew falls to $0.083 \pm 0.001$, only $1.17\times$ DiLoCo's (about $1.2\times$ at all three probe points), while its penalty barely changes (\cref{tab:matched}). Muon workers still specialize more on every seed, but specialization accounts for only part of their extra penalty.
+Function-space drift separates the two inner optimizers as their penalties do, though a control shows this is mostly not due to Muon. The \emph{home-domain advantage} (\cref{app:diagnostics}) measures how much better each worker's local model is on its own domain than the other workers' local models are, at the end of a round and before averaging. At full skew, it is $0.071 \pm 0.001$ for DiLoCo and $0.070 \pm 0.002$ for FedAvg-AdamW, but $0.118 \pm 0.001$ for MuLoCo and $0.125 \pm 0.004$ for FedAvg-Muon (\cref{fig:h2}, right; \cref{tab:home}): within the same 30 steps, Muon workers move about $1.7\times$ further toward their home domain. This matches the main split in the heterogeneity penalties (\cref{tab:h2}): Muon-based methods pay more than AdamW-based ones under both outer schemes. It does not order the methods within each pair: FedAvg-Muon specializes slightly more than MuLoCo but has the smaller penalty, and the two AdamW methods are likewise reversed. Both advantages shrink as the learning rate decays (DiLoCo $0.247 \to 0.071$ from 25 to 75\% of training). \Cref{fig:specialization} shows the full specialization matrices for one seed. Most of this gap, however, is not due to Muon. With MuLoCo's AdamW-managed parameters at DiLoCo's learning rate (\cref{sec:h1}), its home-domain advantage at full skew falls to $0.083 \pm 0.001$, only $1.17\times$ DiLoCo's (about $1.2\times$ at all three probe points), while its penalty barely changes (\cref{tab:matched}). Muon workers still specialize more on every seed, but specialization accounts for only part of their extra penalty.
 
 % ======================================================================================================
 \section{Discussion}\label{sec:discussion}
@@ -523,7 +523,7 @@ Diagnostics are computed separately for each Muon-managed hidden matrix (the sam
   \centering
   \includegraphics[width=\linewidth]{fig6_alignment_over_training.pdf}
   \caption{Norm retention $\rho_F$ and mean pairwise cosine of worker pseudo-gradients (hidden matrices) over training, per skew level; mean over 3 seeds, smoothed over 10 rounds, with $\pm1$ std bands.
-  After the first ${\sim}1{,}000$ steps both methods approach the orthogonal-worker values ($\rho_F \approx 0.5$,
+  After the first ${\sim}1{,}000$ steps, both methods approach the orthogonal-worker values ($\rho_F \approx 0.5$,
   cosine $\approx 0$) at every skew.}
   \label{fig:alignment}
 \end{figure}
